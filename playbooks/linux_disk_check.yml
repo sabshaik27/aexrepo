@@ -1,0 +1,8 @@
+---
+- name: Check Linux disk space
+  hosts: linux
+  gather_facts: false
+  tasks:
+    - name: Display disk usage
+      ansible.builtin.command: df -h
+      changed_when: false
