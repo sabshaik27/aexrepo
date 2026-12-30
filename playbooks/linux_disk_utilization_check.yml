@@ -1,0 +1,42 @@
+---
+- name: Check Linux disk utilization
+  hosts: linux_servers
+  gather_facts: yes
+  become: false
+
+  vars:
+    disk_utilization_threshold: 80  # percentage
+
+  tasks:
+    - name: Collect disk usage information
+      ansible.builtin.shell: "df -hP"
+      register: disk_usage_raw
+      changed_when: false
+
+    - name: Parse disk usage into structured data
+      ansible.builtin.shell: "df -P | awk 'NR>1 {print $6" "\" """"""  $5}'"  # mountpoint and use%
+      register: disk_usage_structured
+      changed_when: false
+
+    - name: Show raw disk utilization output
+      ansible.builtin.debug:
+        var: disk_usage_raw.stdout_lines
+
+    - name: Show parsed disk utilization output
+      ansible.builtin.debug:
+        var: disk_usage_structured.stdout_lines
+
+    - name: Check for filesystems above threshold
+      ansible.builtin.shell: "df -P | awk 'NR>1 {print $6" "\" """"""  $5}' | while read m u; do p=${u%%%}; if [ $p -gt {{ disk_utilization_threshold }} ]; then echo "$m $u"; fi; done"
+      register: disk_usage_alert
+      changed_when: false
+
+    - name: Fail if any filesystem exceeds threshold
+      ansible.builtin.fail:
+        msg: "Disk utilization threshold exceeded on: {{ disk_usage_alert.stdout_lines | join(', ') }}"
+      when: disk_usage_alert.stdout_lines | length > 0
+
+    - name: Report if all filesystems are within threshold
+      ansible.builtin.debug:
+        msg: "All filesystems are within {{ disk_utilization_threshold }}% utilization threshold."
+      when: disk_usage_alert.stdout_lines | length == 0
